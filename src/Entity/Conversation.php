@@ -34,6 +34,9 @@ class Conversation
     #[ORM\Column(length: 255)]
     private string $title;
 
+    #[ORM\Column(name: 'visitor_session_id', length: 64, nullable: true)]
+    private ?string $visitorSessionId = null;
+
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
@@ -50,6 +53,7 @@ class Conversation
 
     public function getId(): ?string { return $this->id; }
     public function getTitle(): string { return $this->title; }
+    public function getVisitorSessionId(): ?string { return $this->visitorSessionId; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
     /** @return Collection<int, Message> */
@@ -70,6 +74,17 @@ class Conversation
         if ($this->documents->removeElement($document)) {
             $document->getConversations()->removeElement($this);
         }
+    }
+
+    public function claimForVisitor(string $sessionId): bool
+    {
+        if (null !== $this->visitorSessionId && !hash_equals($this->visitorSessionId, $sessionId)) {
+            return false;
+        }
+
+        $this->visitorSessionId = $sessionId;
+
+        return true;
     }
 
     public function setTitleFromFirstMessage(string $content): void

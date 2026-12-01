@@ -6,8 +6,13 @@ use App\Agent\ChatService;
 use App\Entity\Conversation;
 use App\Service\ConversationNotFoundException;
 use App\Service\ConversationService;
+use App\Service\Pdf\PdfCsrfToken;
+use App\Service\Pdf\ChatAttachmentService;
+use App\Service\Pdf\PdfUploadException;
+use App\Service\VisitorIdentity;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -15,9 +20,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class ChatController extends AbstractController
 {
     #[Route('/chat', name: 'app_chat_ui', methods: ['GET'])]
-    public function index(): \Symfony\Component\HttpFoundation\Response
+    public function index(ParameterBagInterface $parameters, PdfCsrfToken $csrf): \Symfony\Component\HttpFoundation\Response
     {
-        return $this->render('chat/index.html.twig');
+        return $this->render('chat/index.html.twig', [
+            'max_pdf_size' => $parameters->get('pdf.max_file_size'),
+            'max_pdf_files' => $parameters->get('pdf.max_files_per_message'),
+            'pdf_attachment_token' => $csrf->token('chat_attachment'),
+        ]);
     }
 
     #[Route('/chat', name: 'app_chat', methods: ['POST'])]
@@ -25,28 +34,26 @@ final class ChatController extends AbstractController
         Request $request,
         ChatService $chatService,
         ConversationService $conversationService,
+        ChatAttachmentService $attachments,
+        VisitorIdentity $visitorIdentity,
+        PdfCsrfToken $csrf,
         LoggerInterface $logger
     ): JsonResponse {
-        try {
-            $data = json_decode(
-                $request->getContent(),
-                false,
-                512,
-                JSON_THROW_ON_ERROR
-            );
-        } catch (\JsonException $exception) {
-            return new JsonResponse([
-                'error' => 'Le format JSON est invalide.',
-            ], 400);
+        if ('json' === $request->getContentTypeFormat()) {
+            try {
+                $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                return new JsonResponse(['error' => 'Le format JSON est invalide.'], 400);
+            }
+        } else {
+            $data = $request->request->all();
         }
 
-        if (!is_object($data)) {
-            return new JsonResponse([
-                'error' => 'Le corps de la requête doit être un objet JSON.',
-            ], 400);
+        if (!is_array($data)) {
+            return new JsonResponse(['error' => 'Le corps de la requête est invalide.'], 400);
         }
 
-        $question = $data->question ?? null;
+        $question = $data['question'] ?? null;
 
         if (!is_string($question) || trim($question) === '') {
             return new JsonResponse([
@@ -54,7 +61,10 @@ final class ChatController extends AbstractController
             ], 400);
         }
 
-        $conversationId = $data->conversationId ?? null;
+        $conversationId = $data['conversationId'] ?? null;
+        if ('' === $conversationId) {
+            $conversationId = null;
+        }
         if ($conversationId !== null) {
             if (is_string($conversationId) && ctype_digit($conversationId)) {
                 $conversationId = filter_var($conversationId, FILTER_VALIDATE_INT, [
@@ -69,10 +79,26 @@ final class ChatController extends AbstractController
             }
         }
 
+        $files = $request->files->all('pdfs');
+        if ([] !== $files) {
+            $attachmentToken = $data['_pdf_token'] ?? null;
+            if (!is_string($attachmentToken) || !$csrf->isValid('chat_attachment', $attachmentToken)) {
+                return new JsonResponse(['error' => 'Le jeton de sécurité a expiré. Rechargez la page puis réessayez.'], 419);
+            }
+        }
+
         try {
-            $conversation = $conversationService->addUserMessage($conversationId, $question);
+            $conversation = [] !== $files
+                ? $attachments->addMessageWithPdfs($conversationId, $question, $files, $visitorIdentity->get())
+                : $conversationService->addUserMessage($conversationId, $question);
+        } catch (PdfUploadException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], $exception->getHttpStatus());
         } catch (ConversationNotFoundException) {
-            return new JsonResponse(['error' => 'Conversation introuvable.'], 404);
+            return new JsonResponse(['error' => 'Conversation introuvable ou inaccessible.'], 404);
+        } catch (\Throwable $exception) {
+            $logger->error('Chat message could not be saved.', ['exception' => $exception]);
+
+            return new JsonResponse(['error' => 'Le message et ses pièces jointes n’ont pas pu être enregistrés.'], 500);
         }
 
         try {
@@ -96,6 +122,7 @@ final class ChatController extends AbstractController
             return new JsonResponse([
                 'error' => 'Une erreur est survenue lors de la génération de la réponse.',
                 'conversationId' => $conversation->getId(),
+                'attachmentsSaved' => [] !== $files,
             ], 500);
         }
     }
