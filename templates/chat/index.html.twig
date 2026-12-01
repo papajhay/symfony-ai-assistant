@@ -11,7 +11,13 @@
     </style>
 </head>
 <body>
-<div class="layout" data-controller="chat" data-chat-endpoint-value="{{ path('app_chat') }}" data-chat-conversations-value="{{ path('app_chat_conversations') }}" data-action="keydown.enter->chat#enter">
+<div class="layout" data-controller="chat"
+     data-chat-endpoint-value="{{ path('app_chat') }}"
+     data-chat-conversations-value="{{ path('app_chat_conversations') }}"
+     data-chat-csrf-value="{{ pdf_attachment_token }}"
+     data-chat-max-file-size-value="{{ max_pdf_size }}"
+     data-chat-max-files-value="{{ max_pdf_files }}"
+     data-action="keydown.enter->chat#enter">
     <aside class="sidebar">
         <div class="brand"><span>✳</span> Symfony AI Assistant</div>
         <button class="new-chat" type="button" data-action="chat#newConversation" aria-label="Nouvelle conversation">＋ Nouvelle conversation</button>
@@ -32,10 +38,7 @@
             <div class="error" data-chat-target="error" role="alert" hidden></div>
         </section>
         <div class="composer-wrap">
-            <form class="composer" data-action="submit->chat#send"
-                  data-chat-csrf-value="{{ pdf_attachment_token }}"
-                  data-chat-max-file-size-value="{{ max_pdf_size }}"
-                  data-chat-max-files-value="{{ max_pdf_files }}">
+            <form class="composer" data-action="submit->chat#send">
                 <label class="sr-only" for="question">Votre question</label>
                 <div class="composer-input-row">
                     <textarea id="question" data-chat-target="input" placeholder="Posez votre question…" rows="2" autocomplete="off"></textarea>
