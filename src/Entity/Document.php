@@ -57,6 +57,19 @@ class Document
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
+    #[ORM\Column(name: 'page_count', nullable: true)]
+    private ?int $pageCount = null;
+
+    #[ORM\Column(name: 'extracted_text', type: 'text', nullable: true)]
+    private ?string $extractedText = null;
+
+    /** @var list<array{pageNumber: int, text: string}>|null */
+    #[ORM\Column(name: 'extracted_pages', type: 'json', nullable: true)]
+    private ?array $extractedPages = null;
+
+    #[ORM\Column(name: 'processing_error', type: 'text', nullable: true)]
+    private ?string $processingError = null;
+
     public function __construct(string $sessionId, string $originalName, string $storedFilename, string $mimeType, int $fileSize)
     {
         $this->sessionId = $sessionId;
@@ -78,6 +91,11 @@ class Document
     public function getStatus(): string { return $this->status; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
+    public function getPageCount(): ?int { return $this->pageCount; }
+    public function getExtractedText(): ?string { return $this->extractedText; }
+    /** @return list<array{pageNumber: int, text: string}>|null */
+    public function getExtractedPages(): ?array { return $this->extractedPages; }
+    public function getProcessingError(): ?string { return $this->processingError; }
 
     /** @return Collection<int, DocumentChunk> */
     public function getChunks(): Collection { return $this->chunks; }
@@ -93,6 +111,25 @@ class Document
 
         $this->status = $status;
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    /** @param list<array{pageNumber: int, text: string}> $pages */
+    public function completeExtraction(int $pageCount, array $pages, string $text): void
+    {
+        $this->pageCount = $pageCount;
+        $this->extractedPages = $pages;
+        $this->extractedText = $text;
+        $this->processingError = null;
+        $this->setStatus(self::STATUS_COMPLETED);
+    }
+
+    public function failExtraction(string $message, ?int $pageCount = null): void
+    {
+        $this->pageCount = $pageCount;
+        $this->extractedPages = null;
+        $this->extractedText = null;
+        $this->processingError = $message;
+        $this->setStatus(self::STATUS_FAILED);
     }
 
     public function addChunk(DocumentChunk $chunk): void

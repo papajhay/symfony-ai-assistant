@@ -9,6 +9,7 @@ use App\Service\ConversationService;
 use App\Service\Pdf\PdfCsrfToken;
 use App\Service\Pdf\ChatAttachmentService;
 use App\Service\Pdf\PdfUploadException;
+use App\Service\Pdf\PdfConversationContextService;
 use App\Service\VisitorIdentity;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ final class ChatController extends AbstractController
         ChatService $chatService,
         ConversationService $conversationService,
         ChatAttachmentService $attachments,
+        PdfConversationContextService $pdfContexts,
         VisitorIdentity $visitorIdentity,
         PdfCsrfToken $csrf,
         LoggerInterface $logger
@@ -104,7 +106,14 @@ final class ChatController extends AbstractController
         try {
             $history = $conversationService->getMessages($conversation);
             array_pop($history); // The current question is passed separately.
-            $answer = $chatService->ask($question, $history);
+            $pdfContext = $pdfContexts->forConversation($conversation, $visitorIdentity->get());
+            if (!$pdfContext->hasDocuments) {
+                $answer = $chatService->ask($question, $history);
+            } elseif (null !== $pdfContext->unavailableMessage) {
+                $answer = $pdfContext->unavailableMessage;
+            } else {
+                $answer = $chatService->askAboutPdf($question, $pdfContext->text, $history);
+            }
             $conversationService->addAssistantMessage($conversation, $answer);
 
             return new JsonResponse([
