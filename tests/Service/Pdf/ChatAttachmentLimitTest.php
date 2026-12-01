@@ -8,6 +8,8 @@ use App\Repository\ConversationRepository;
 use App\Repository\DocumentRepository;
 use App\Service\Pdf\ChatAttachmentService;
 use App\Service\Pdf\PdfDocumentStorage;
+use App\Service\Pdf\PdfDocumentProcessor;
+use App\Service\Pdf\PdfExtractionService;
 use App\Service\Pdf\PdfUploadException;
 use App\Service\Pdf\PdfUploadService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +42,7 @@ final class ChatAttachmentLimitTest extends TestCase
             $entityManager,
             $this->createMock(ConversationRepository::class),
             $uploadService,
+            new PdfDocumentProcessor(new PdfExtractionService($storage, 300, 2097152, 33554432), $entityManager),
             $storage,
             1,
         );

@@ -9,6 +9,10 @@
 parameters:
     pdf.max_file_size: 10485760
     pdf.max_files_per_message: 5
+    pdf.max_pages: 300
+    pdf.max_extracted_text_bytes: 2097152
+    pdf.decode_memory_limit: 33554432
+    pdf.max_model_context_characters: 4800
 
 services:
     # default configuration for services in *this* file
@@ -28,6 +32,16 @@ services:
     App\Service\Pdf\PdfUploadService:
         arguments:
             $maxFileSize: '%pdf.max_file_size%'
+
+    App\Service\Pdf\PdfExtractionService:
+        arguments:
+            $maxPages: '%pdf.max_pages%'
+            $maxExtractedTextBytes: '%pdf.max_extracted_text_bytes%'
+            $decodeMemoryLimit: '%pdf.decode_memory_limit%'
+
+    App\Service\Pdf\PdfConversationContextService:
+        arguments:
+            $maxContextCharacters: '%pdf.max_model_context_characters%'
 
     App\Service\Pdf\ChatAttachmentService:
         arguments:

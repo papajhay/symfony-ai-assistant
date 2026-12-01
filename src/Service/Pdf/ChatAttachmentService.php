@@ -18,6 +18,7 @@ final readonly class ChatAttachmentService
         private EntityManagerInterface $entityManager,
         private ConversationRepository $conversations,
         private PdfUploadService $uploads,
+        private PdfDocumentProcessor $processor,
         private PdfDocumentStorage $storage,
         private int $maxFilesPerMessage,
     ) {
@@ -53,6 +54,7 @@ final readonly class ChatAttachmentService
 
                 $document = $this->uploads->upload($file, $sessionId);
                 $storedDocuments[] = $document;
+                $this->processor->process($document);
                 $conversation->addDocument($document);
             }
 

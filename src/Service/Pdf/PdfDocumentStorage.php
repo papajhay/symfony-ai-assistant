@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Pdf;
 
+use App\Entity\Document;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class PdfDocumentStorage
@@ -31,6 +32,17 @@ final readonly class PdfDocumentStorage
         }
 
         return $filename;
+    }
+
+    /** Internal access for trusted server-side processing only. */
+    public function pathForDocument(Document $document): string
+    {
+        $path = $this->pathFor($document->getStoredFilename());
+        if (!is_file($path) || is_link($path)) {
+            throw new \RuntimeException('The stored PDF file is missing or invalid.');
+        }
+
+        return $path;
     }
 
     /** Move into a private quarantine name so a failed DB delete can be rolled back. */
