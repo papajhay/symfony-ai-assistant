@@ -3,11 +3,19 @@ ai:
         ollama:
             endpoint: '%env(OLLAMA_HOST_URL)%'
     agent:
-        default:
+        pedagogical:
             platform: 'ai.platform.ollama'
-            model: 'llama3.2:3b'
+            #model: 'llama3.2:3b'
+            model: 'qwen2.5-coder:3b-instruct'
             prompt:
-                file: '%kernel.project_dir%/prompts/assistant.txt'
+                file: '%kernel.project_dir%/prompts/pedagogical.txt'
+            tools:
+                enabled: false
+        documentation:
+            platform: 'ai.platform.ollama'
+            model: 'qwen2.5-coder:3b-instruct'
+            prompt:
+                file: '%kernel.project_dir%/prompts/documentation.txt'
             tools:
                 enabled: true
                 max_tool_calls: 5

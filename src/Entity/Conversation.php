@@ -15,6 +15,8 @@ use Doctrine\ORM\Mapping as ORM;
 )]
 class Conversation
 {
+    public const AGENT_PEDAGOGICAL = 'pedagogical';
+    public const AGENT_DOCUMENTATION = 'documentation';
     /** @var Collection<int, Message> */
     #[ORM\OneToMany(mappedBy: 'conversation', targetEntity: Message::class,  cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $messages;
@@ -43,6 +45,9 @@ class Conversation
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
+    #[ORM\Column(name: 'agent_type', length: 20, options: ['default' => self::AGENT_PEDAGOGICAL])]
+    private string $agentType = self::AGENT_PEDAGOGICAL;
+
     public function __construct(?string $title = null)
     {
         $this->messages = new ArrayCollection();
@@ -56,6 +61,14 @@ class Conversation
     public function getVisitorSessionId(): ?string { return $this->visitorSessionId; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
+    public function getAgentType(): string { return $this->agentType; }
+    public function setAgentType(string $agentType): void
+    {
+        if (!in_array($agentType, [self::AGENT_PEDAGOGICAL, self::AGENT_DOCUMENTATION], true)) {
+            throw new \InvalidArgumentException('Unknown conversation agent type.');
+        }
+        $this->agentType = $agentType;
+    }
     /** @return Collection<int, Message> */
     public function getMessages(): Collection { return $this->messages; }
     /** @return Collection<int, Document> */
