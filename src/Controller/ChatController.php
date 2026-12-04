@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Agent\ChatService;
 use App\Entity\Conversation;
 use App\Service\ConversationNotFoundException;
+use App\Service\ConversationAgentMismatchException;
 use App\Service\ConversationService;
 use App\Service\Pdf\PdfCsrfToken;
 use App\Service\Pdf\ChatAttachmentService;
@@ -55,6 +56,17 @@ final class ChatController extends AbstractController
             return new JsonResponse(['error' => 'Le corps de la requête est invalide.'], 400);
         }
 
+        $conversationId = $data['conversationId'] ?? null;
+        $requestedAgent = $data['agent'] ?? null;
+        if (null === $requestedAgent && null !== $conversationId && is_numeric($conversationId)) {
+            $existingConversation = $conversationService->find((int) $conversationId);
+            $requestedAgent = $existingConversation?->getAgentType();
+        }
+        $agentType = $requestedAgent ?? Conversation::AGENT_PEDAGOGICAL;
+        if (!is_string($agentType) || !ChatService::isValidAgentType($agentType)) {
+            return new JsonResponse(['error' => 'Le type d’agent est invalide.'], 400);
+        }
+
         $question = $data['question'] ?? null;
 
         if (!is_string($question) || trim($question) === '') {
@@ -63,7 +75,6 @@ final class ChatController extends AbstractController
             ], 400);
         }
 
-        $conversationId = $data['conversationId'] ?? null;
         if ('' === $conversationId) {
             $conversationId = null;
         }
@@ -91,12 +102,14 @@ final class ChatController extends AbstractController
 
         try {
             $conversation = [] !== $files
-                ? $attachments->addMessageWithPdfs($conversationId, $question, $files, $visitorIdentity->get())
-                : $conversationService->addUserMessage($conversationId, $question);
+                ? $attachments->addMessageWithPdfs($conversationId, $question, $files, $visitorIdentity->get(), $agentType)
+                : $conversationService->addUserMessage($conversationId, $question, $agentType);
         } catch (PdfUploadException $exception) {
             return new JsonResponse(['error' => $exception->getMessage()], $exception->getHttpStatus());
         } catch (ConversationNotFoundException) {
             return new JsonResponse(['error' => 'Conversation introuvable ou inaccessible.'], 404);
+        } catch (ConversationAgentMismatchException) {
+            return new JsonResponse(['error' => 'Cette conversation est associée à un autre agent. Ouvrez une nouvelle conversation pour changer de mode.'], 409);
         } catch (\Throwable $exception) {
             $logger->error('Chat message could not be saved.', ['exception' => $exception]);
 
@@ -108,11 +121,11 @@ final class ChatController extends AbstractController
             array_pop($history); // The current question is passed separately.
             $pdfContext = $pdfContexts->forConversation($conversation, $visitorIdentity->get());
             if (!$pdfContext->hasDocuments) {
-                $answer = $chatService->ask($question, $history);
+                $answer = $chatService->ask($question, $history, $agentType);
             } elseif (null !== $pdfContext->unavailableMessage) {
                 $answer = $pdfContext->unavailableMessage;
             } else {
-                $answer = $chatService->askAboutPdf($question, $pdfContext->text, $history);
+                $answer = $chatService->askAboutPdf($question, $pdfContext->text, $history, $agentType);
             }
             $conversationService->addAssistantMessage($conversation, $answer);
 
@@ -121,6 +134,7 @@ final class ChatController extends AbstractController
                 'question' => $question,
                 'answer' => $answer,
                 'response' => $answer,
+                'agent' => $conversation->getAgentType(),
             ]);
         } catch (\Throwable $exception) {
             $logger->error('AI chat request failed: '.$exception->getMessage(), [
@@ -142,6 +156,7 @@ final class ChatController extends AbstractController
         return new JsonResponse(['conversations' => array_map(static fn (Conversation $conversation): array => [
             'id' => $conversation->getId(),
             'title' => $conversation->getTitle(),
+            'agent' => $conversation->getAgentType(),
             'createdAt' => $conversation->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $conversation->getUpdatedAt()->format(DATE_ATOM),
         ], $service->list())]);
@@ -157,6 +172,7 @@ final class ChatController extends AbstractController
 
         return new JsonResponse([
             'id' => $conversation->getId(),
+            'agent' => $conversation->getAgentType(),
             'title' => $conversation->getTitle(),
             'messages' => array_map(static fn ($message): array => [
                 'role' => $message->getRole(),

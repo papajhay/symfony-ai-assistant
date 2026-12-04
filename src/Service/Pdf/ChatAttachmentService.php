@@ -9,6 +9,7 @@ use App\Entity\Document;
 use App\Entity\Message;
 use App\Repository\ConversationRepository;
 use App\Service\ConversationNotFoundException;
+use App\Service\ConversationAgentMismatchException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -25,7 +26,7 @@ final readonly class ChatAttachmentService
     }
 
     /** @param list<UploadedFile> $files */
-    public function addMessageWithPdfs(?int $conversationId, string $message, array $files, string $sessionId): Conversation
+    public function addMessageWithPdfs(?int $conversationId, string $message, array $files, string $sessionId, string $agentType = Conversation::AGENT_DOCUMENTATION): Conversation
     {
         if ([] === $files || count($files) > $this->maxFilesPerMessage) {
             throw new PdfUploadException(sprintf('Joignez entre 1 et %d fichiers PDF.', $this->maxFilesPerMessage));
@@ -41,7 +42,12 @@ final readonly class ChatAttachmentService
                 throw new ConversationNotFoundException();
             }
 
+            if (null !== $conversation->getId() && $conversation->getAgentType() !== $agentType) {
+                throw new ConversationAgentMismatchException();
+            }
+
             if (null === $conversation->getId()) {
+                $conversation->setAgentType($agentType);
                 $conversation->setTitleFromFirstMessage($message);
                 $this->entityManager->persist($conversation);
             }

@@ -59,5 +59,11 @@ services:
         arguments:
             $retriever: '@ai.retriever.symfony_docs'
 
+    App\Agent\ChatService:
+        arguments:
+            $agent: '@ai.agent.pedagogical'
+            $pedagogicalAgent: '@ai.agent.pedagogical'
+            $documentationAgent: '@ai.agent.documentation'
+
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

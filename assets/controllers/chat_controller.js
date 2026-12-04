@@ -1,7 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-    static targets = ['input', 'messages', 'welcome', 'loading', 'error', 'send', 'history', 'fileInput', 'attachments'];
+    static targets = ['input', 'messages', 'welcome', 'loading', 'error', 'send', 'history', 'fileInput', 'attachments', 'agent'];
     static values = { endpoint: String, conversations: String, csrf: String, maxFileSize: Number, maxFiles: Number };
 
     connect() {
@@ -97,11 +97,12 @@ export default class extends Controller {
                 body = new FormData();
                 body.append('question', question);
                 body.append('conversationId', this.conversationId ?? '');
+                body.append('agent', this.hasAgentTarget ? this.agentTarget.value : 'pedagogical');
                 body.append('_pdf_token', this.csrfValue);
                 this.selectedFiles.forEach((file) => body.append('pdfs[]', file));
             } else {
                 headers['Content-Type'] = 'application/json';
-                body = JSON.stringify({ question, conversationId: this.conversationId });
+                body = JSON.stringify({ question, conversationId: this.conversationId, agent: this.hasAgentTarget ? this.agentTarget.value : 'pedagogical' });
             }
             const response = await fetch(this.endpointValue, { method: 'POST', headers, body });
             const result = await response.json().catch(() => ({}));
@@ -174,6 +175,7 @@ export default class extends Controller {
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.error || 'Impossible de charger cette conversation.');
             this.conversationId = result.id;
+            if (result.agent && this.hasAgentTarget) this.agentTarget.value = result.agent;
             this.messagesTarget.replaceChildren();
             for (const message of result.messages) this.appendMessage(message.role, message.content);
             this.welcomeTarget.hidden = result.messages.length > 0;

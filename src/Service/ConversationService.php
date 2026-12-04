@@ -12,7 +12,7 @@ final readonly class ConversationService
 {
     public function __construct(private EntityManagerInterface $entityManager, private ConversationRepository $conversations, private MessageRepository $messages) {}
 
-    public function addUserMessage(?int $conversationId, string $content): Conversation
+    public function addUserMessage(?int $conversationId, string $content, string $agentType = Conversation::AGENT_PEDAGOGICAL): Conversation
     {
         $conversation = $conversationId === null ? new Conversation() : $this->conversations->find($conversationId);
         if (!$conversation instanceof Conversation) {
@@ -20,8 +20,11 @@ final readonly class ConversationService
         }
         $isNew = $conversation->getId() === null;
         if ($isNew) {
+            $conversation->setAgentType($agentType);
             $conversation->setTitleFromFirstMessage($content);
             $this->entityManager->persist($conversation);
+        } elseif ($conversation->getAgentType() !== $agentType) {
+            throw new ConversationAgentMismatchException();
         }
         $conversation->addMessage(new Message('user', $content));
         $this->entityManager->flush();
